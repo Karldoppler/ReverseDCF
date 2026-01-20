@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주가 온도계 Pro | Advanced Reverse DCF</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .card { @apply bg-white rounded-2xl shadow-sm border border-slate-200 p-6 transition-all duration-300; }
+        .input-field { @apply w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-none transition-all; }
+        .input-readonly { @apply bg-slate-100 text-slate-500 cursor-not-allowed border-transparent; }
+        .label-text { @apply block text-sm font-bold text-slate-700 mb-1.5 ml-1; }
+        .unit-text { @apply absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400; }
+        .radio-card { @apply relative flex items-center p-3 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-all; }
+        .radio-card input { @apply absolute opacity-0; }
+        .radio-card.active { @apply border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="py-8 px-4 md:px-8">
+    <div id="capture-area" class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 flex flex-col md:flex-row md:items-end justify-between border-b border-slate-200 pb-6">
+            <div>
+                <span class="inline-block py-1 px-3 rounded-full bg-indigo-50 text-indigo-600 text-xs font-extrabold mb-3 tracking-wider border border-indigo-100 uppercase">Professional Valuation Tool</span>
+                <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900" id="displayTitle">주가 온도계 <span class="text-indigo-600">Pro</span></h1>
+                <p class="mt-2 text-slate-500 font-medium">고성장 감쇠 로직 및 재투자 효율성을 반영한 정밀 역산 시뮬레이션</p>
+            </div>
+            <div class="mt-4 md:mt-0 text-right">
+                <button onclick="saveAsPng()" class="bg-white text-slate-700 border border-slate-300 px-4 py-2 rounded-xl font-bold text-sm hover:bg-slate-50 flex items-center shadow-sm">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    이미지로 저장
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Left: Inputs -->
+            <div class="lg:col-span-4 space-y-6 no-print">
+                <div class="card border-l-4 border-l-indigo-600">
+                    <h3 class="text-lg font-bold mb-5 flex items-center"><span class="w-6 h-6 bg-indigo-100 text-indigo-600 rounded-md flex items-center justify-center mr-2 text-xs">01</span> 기본 및 모델 설정</h3>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="radio-card active" id="label-high-growth">
+                                <input type="radio" name="modelType" value="high_growth" checked onchange="toggleModel()">
+                                <span class="text-xs font-bold text-slate-700">2단계 (고성장+영구)</span>
+                            </label>
+                            <label class="radio-card" id="label-terminal-only">
+                                <input type="radio" name="modelType" value="terminal_only" onchange="toggleModel()">
+                                <span class="text-xs font-bold text-slate-700">1단계 (영구성장만)</span>
+                            </label>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="label-text">기업명</label>
+                                <input type="text" id="companyName" class="input-field" placeholder="삼성전자" oninput="updateUI()">
+                            </div>
+                            <div>
+                                <label class="label-text text-indigo-600">현재가 (Target)</label>
+                                <div class="relative">
+                                    <input type="number" id="targetPrice" class="input-field border-indigo-200 font-bold text-indigo-700" value="70000">
+                                    <span class="unit-text text-indigo-600">원</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-l-4 border-l-slate-400">
+                    <h3 class="text-lg font-bold mb-5 flex items-center"><span class="w-6 h-6 bg-slate-100 text-slate-600 rounded-md flex items-center justify-center mr-2 text-xs">02</span> TTM 실적 및 자산 조정</h3>
+                    <div class="grid grid-cols-1 gap-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label class="label-text">TTM 매출액</label><input type="number" id="ttmRevenue" class="input-field" value="3000000" oninput="updateMargin()"></div>
+                            <div><label class="label-text">TTM 영업이익</label><input type="number" id="ttmEbit" class="input-field" value="300000" oninput="updateMargin()"></div>
+                        </div>
+                        <div><label class="label-text text-slate-400">TTM 영업이익률 (%)</label><input type="text" id="ttmMargin" class="input-field input-readonly" value="10.00" readonly></div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label class="label-text text-red-600">(-) 이자부채</label><input type="number" id="interestBearingDebt" class="input-field border-red-100" value="150000"></div>
+                            <div><label class="label-text text-blue-600">(+) 현금성자산</label><input type="number" id="cashAndEquivalents" class="input-field border-blue-100" value="1200000"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label class="label-text text-blue-600">(+) 비영업자산</label><input type="number" id="nonOperatingAssets" class="input-field border-blue-100" value="500000"></div>
+                            <div><label class="label-text">반영률 (%)</label><input type="number" id="nonOpAssetReflectionRate" class="input-field" value="100"></div>
+                        </div>
+                        <div><label class="label-text">발행주식 총수</label><input type="number" id="outstandingShares" class="input-field" value="5969780"></div>
+                    </div>
+                </div>
+
+                <div class="card border-l-4 border-l-emerald-500">
+                    <h3 class="text-lg font-bold mb-5 flex items-center"><span class="w-6 h-6 bg-emerald-50 text-emerald-600 rounded-md flex items-center justify-center mr-2 text-xs">03</span> 재투자 및 할인율 가정</h3>
+                    <div class="space-y-4">
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                            <label class="label-text mb-2">재투자 추정 방식</label>
+                            <div class="flex space-x-3 mb-3">
+                                <label class="flex-1 radio-card py-1.5 px-2 bg-white border border-slate-300 rounded-lg cursor-pointer text-[10px] font-bold" id="label-sc-ratio">
+                                    <input type="radio" name="reinvMethod" value="sc_ratio" checked onchange="toggleReinv()"> S/C Ratio
+                                </label>
+                                <label class="flex-1 radio-card py-1.5 px-2 bg-white border border-slate-300 rounded-lg cursor-pointer text-[10px] font-bold" id="label-reinvestment-rate">
+                                    <input type="radio" name="reinvMethod" value="reinvestment_rate" onchange="toggleReinv()"> 재투자율(%)
+                                </label>
+                            </div>
+                            <div id="sc-box">
+                                <label class="label-text text-[10px]">산업군 (Damodaran S/C)</label>
+                                <select id="industry" class="input-field text-xs mb-2" onchange="document.getElementById('salesToCapital').value = this.value">
+                                    <option value="1.70">산업군 선택...</option>
+                                </select>
+                                <label class="label-text text-[10px]">적용 S/C Ratio</label>
+                                <input type="number" id="salesToCapital" class="input-field" value="1.7" step="0.1">
+                            </div>
+                            <div id="rr-box" class="hidden">
+                                <label class="label-text text-[10px]">재투자율 (NOPAT 대비)</label>
+                                <div class="relative">
+                                    <input type="number" id="reinvestmentRate" class="input-field" value="50">
+                                    <span class="unit-text">%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="hg-period-box">
+                            <label class="label-text">고성장 지속 기간</label>
+                            <div class="relative">
+                                <input type="number" id="growthPeriod" class="input-field border-emerald-100" value="10">
+                                <span class="unit-text">년</span>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">* 5년 초과 시 6년차부터 영구성장률까지 선형 감소</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div><label class="label-text text-xs">고성장 할인율</label><input type="number" id="highGrowthWacc" class="input-field" value="10" step="0.1"></div>
+                            <div><label class="label-text text-xs">영속기 할인율</label><input type="number" id="terminalWacc" class="input-field" value="10" step="0.1"></div>
+                        </div>
+                        <div><label class="label-text">영구 성장률(g)</label><input type="number" id="terminalGrowth" class="input-field" value="2" step="0.1"></div>
+                    </div>
+                </div>
+
+                <div class="card border-l-4 border-l-amber-500">
+                    <h3 class="text-lg font-bold mb-5 flex items-center"><span class="w-6 h-6 bg-amber-50 text-amber-600 rounded-md flex items-center justify-center mr-2 text-xs">04</span> 시뮬레이션 설정</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="label-text">성장률 시작</label><input type="number" id="growthStart" class="input-field" value="0"></div>
+                        <div><label class="label-text">성장률 종료</label><input type="number" id="growthEnd" class="input-field" value="40"></div>
+                        <div><label class="label-text">이익률 시작</label><input type="number" id="marginStart" class="input-field" value="5"></div>
+                        <div><label class="label-text">이익률 종료</label><input type="number" id="marginEnd" class="input-field" value="30"></div>
+                        <div class="col-span-2">
+                            <label class="label-text text-indigo-600 text-xs">분석 간격 (Step Size)</label>
+                            <select id="stepSize" class="input-field border-indigo-200">
+                                <option value="0.2">0.2% (매우 정밀)</option>
+                                <option value="0.5" selected>0.5% (기본)</option>
+                                <option value="1.0">1.0% (빠른 분석)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button onclick="runAnalysis()" class="w-full mt-6 bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-700 shadow-lg transform active:scale-95 transition-all">
+                        온도 측정 실행
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Results -->
+            <div class="lg:col-span-8 space-y-6">
+                <div class="card">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between mb-6">
+                        <h3 class="text-xl font-bold text-slate-800 tracking-tight">시장 기대치 매트릭스</h3>
+                        <div class="flex items-center space-x-4 text-[10px] font-bold uppercase tracking-wider">
+                            <span class="flex items-center text-emerald-600"><span class="w-3 h-3 bg-emerald-500 rounded-full mr-1.5"></span> 현재가 라인</span>
+                            <span class="flex items-center text-amber-500"><span class="w-3 h-3 bg-amber-400 rounded-full mr-1.5"></span> 주가 2배 라인</span>
+                        </div>
+                    </div>
+                    <div class="relative h-[550px] w-full">
+                        <canvas id="tempChart"></canvas>
+                    </div>
+                </div>
+                <div class="card overflow-hidden">
+                    <h3 class="text-lg font-bold mb-4 flex items-center">민감도 분석 상세표</h3>
+                    <div class="overflow-x-auto">
+                        <table id="resultTable" class="w-full text-[10px] text-center border-collapse"></table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const damodaranSCRatios = {
+            "Advertising": 2.22, "Aerospace/Defense": 2.11, "Air Transport": 1.13, "Apparel": 3.73, "Auto & Truck": 2.21,
+            "Auto Parts": 2.51, "Beverage (Alcoholic)": 1.62, "Beverage (Soft)": 2.26, "Broadcasting": 2.00,
+            "Business & Consumer Services": 2.50, "Chemical (Basic)": 1.51, "Chemical (Specialty)": 1.95,
+            "Computer Services": 2.45, "Computers/Peripherals": 2.25, "Construction": 2.26, "Drugs (Biotechnology)": 3.42,
+            "Drugs (Pharmaceutical)": 2.40, "Education": 2.57, "Electrical Equipment": 2.22, "Electronics (Consumer)": 2.51,
+            "Entertainment": 1.87, "Food Processing": 2.37, "Healthcare Products": 2.17, "Healthcare Support": 2.05,
+            "Hotel/Gaming": 1.49, "Household Products": 2.76, "Information Services": 2.80, "Machinery": 1.95,
+            "Metals & Mining": 1.16, "Oil/Gas (Integrated)": 0.81, "Power": 0.88, "Precious Metals": 0.89,
+            "Real Estate": 2.01, "Restaurant/Dining": 3.73, "Retail (General)": 3.01, "Retail (Online)": 5.48,
+            "Semiconductor": 1.55, "Semiconductor Equip": 2.25, "Software (Entertainment)": 2.88, "Software (System)": 3.28,
+            "Steel": 1.69, "Telecom. Services": 1.09, "Transportation": 1.69, "Utility (General)": 0.81, "Total Market": 1.70
+        };
+
+        let chartInstance = null;
+
+        function initIndustry() {
+            const select = document.getElementById('industry');
+            Object.entries(damodaranSCRatios).sort().forEach(([name, ratio]) => {
+                const opt = document.createElement('option');
+                opt.value = ratio;
+                opt.textContent = `${name} (${ratio})`;
+                if(name === "Total Market") opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function toggleModel() {
+            const model = document.querySelector('input[name="modelType"]:checked').value;
+            const hgBox = document.getElementById('hg-period-box');
+            const labelHG = document.getElementById('label-high-growth');
+            const labelTO = document.getElementById('label-terminal-only');
+            
+            if (model === 'terminal_only') {
+                hgBox.classList.add('opacity-30', 'pointer-events-none');
+                labelTO.classList.add('active'); labelHG.classList.remove('active');
+            } else {
+                hgBox.classList.remove('opacity-30', 'pointer-events-none');
+                labelHG.classList.add('active'); labelTO.classList.remove('active');
+            }
+        }
+
+        function toggleReinv() {
+            const method = document.querySelector('input[name="reinvMethod"]:checked').value;
+            document.getElementById('sc-box').classList.toggle('hidden', method !== 'sc_ratio');
+            document.getElementById('rr-box').classList.toggle('hidden', method !== 'reinvestment_rate');
+            
+            document.getElementById('label-sc-ratio').classList.toggle('active', method === 'sc_ratio');
+            document.getElementById('label-reinvestment-rate').classList.toggle('active', method === 'reinvestment_rate');
+        }
+
+        function updateUI() {
+            const name = document.getElementById('companyName').value;
+            document.getElementById('displayTitle').innerHTML = name ? `${name} <span class="text-indigo-600">주가 온도계</span>` : `주가 온도계 <span class="text-indigo-600">Pro</span>`;
+        }
+
+        function updateMargin() {
+            const rev = parseFloat(document.getElementById('ttmRevenue').value) || 0;
+            const ebit = parseFloat(document.getElementById('ttmEbit').value) || 0;
+            document.getElementById('ttmMargin').value = rev > 0 ? ((ebit / rev) * 100).toFixed(2) : "0.00";
+        }
+
+        function calculateIntrinsicValue(growth, targetMargin, inputs) {
+            const { 
+                modelType, growthPeriod, ttmRevenue, ttmEbit, interestBearingDebt, cashAndEquivalents, 
+                nonOperatingAssets, nonOpAssetReflectionRate, highGrowthWacc, terminalWacc, terminalGrowth, outstandingShares,
+                reinvMethod, salesToCapital, reinvestmentRate
+            } = inputs;
+            
+            const taxRate = 0.22; 
+            const ttmMargin = ttmRevenue > 0 ? ttmEbit / ttmRevenue : 0;
+            const hgDisc = highGrowthWacc / 100;
+            const termDisc = terminalWacc / 100;
+            const g = growth / 100; 
+            const targetM = targetMargin / 100;
+            const termG = terminalGrowth / 100;
+
+            let operatingAssetValue = 0;
+
+            if (modelType === 'high_growth') {
+                let currentRev = ttmRevenue;
+                let sumPV = 0;
+                
+                for (let i = 1; i <= growthPeriod; i++) {
+                    const prevRev = currentRev;
+                    let activeGrowth = g;
+                    // 고성장 감쇄 로직: 5년 이후 선형적으로 감소
+                    if (i > 5 && growthPeriod > 5) {
+                        const declineStep = (g - termG) / (growthPeriod - 5);
+                        activeGrowth = g - declineStep * (i - 5);
+                        activeGrowth = Math.max(activeGrowth, termG);
+                    }
+                    
+                    currentRev *= (1 + activeGrowth);
+                    const currentMargin = ttmMargin + ((targetM - ttmMargin) / growthPeriod) * i;
+                    const nopat = (currentRev * currentMargin) * (1 - taxRate);
+                    
+                    let reinvestment;
+                    if (reinvMethod === 'sc_ratio') {
+                        reinvestment = (currentRev - prevRev) / Math.max(salesToCapital, 0.01);
+                    } else {
+                        reinvestment = nopat * (reinvestmentRate / 100);
+                    }
+                    sumPV += (nopat - reinvestment) / Math.pow(1 + hgDisc, i);
+                }
+                const terminalNopat = (currentRev * (1 + termG) * targetM) * (1 - taxRate);
+                const terminalReinvestment = terminalNopat * (termG / Math.max(termDisc, 0.01));
+                const terminalValue = (terminalNopat - terminalReinvestment) / Math.max(termDisc - termG, 0.001);
+                operatingAssetValue = sumPV + (terminalValue / Math.pow(1 + hgDisc, growthPeriod));
+            } else {
+                const nopat = (ttmEbit * (1 + termG)) * (1 - taxRate);
+                const reinvestment = nopat * (termG / Math.max(termDisc, 0.01));
+                operatingAssetValue = (nopat - reinvestment) / Math.max(termDisc - termG, 0.001);
+            }
+
+            const equityValue = operatingAssetValue - interestBearingDebt + cashAndEquivalents + (nonOperatingAssets * (nonOpAssetReflectionRate / 100));
+            return (equityValue * 100000000) / Math.max(outstandingShares, 1);
+        }
+
+        function runAnalysis() {
+            const inputs = {
+                modelType: document.querySelector('input[name="modelType"]:checked').value,
+                growthPeriod: Number(document.getElementById('growthPeriod').value) || 0,
+                ttmRevenue: Number(document.getElementById('ttmRevenue').value) || 0,
+                ttmEbit: Number(document.getElementById('ttmEbit').value) || 0,
+                targetPrice: Number(document.getElementById('targetPrice').value) || 0,
+                interestBearingDebt: Number(document.getElementById('interestBearingDebt').value) || 0,
+                cashAndEquivalents: Number(document.getElementById('cashAndEquivalents').value) || 0,
+                nonOperatingAssets: Number(document.getElementById('nonOperatingAssets').value) || 0,
+                nonOpAssetReflectionRate: Number(document.getElementById('nonOpAssetReflectionRate').value) || 0,
+                highGrowthWacc: Number(document.getElementById('highGrowthWacc').value) || 10,
+                terminalWacc: Number(document.getElementById('terminalWacc').value) || 10,
+                terminalGrowth: Number(document.getElementById('terminalGrowth').value) || 2,
+                outstandingShares: Number(document.getElementById('outstandingShares').value) || 1,
+                reinvMethod: document.querySelector('input[name="reinvMethod"]:checked').value,
+                salesToCapital: Number(document.getElementById('salesToCapital').value) || 1.7,
+                reinvestmentRate: Number(document.getElementById('reinvestmentRate').value) || 50
+            };
+
+            const gSteps = [], mSteps = [];
+            const gs = Number(document.getElementById('growthStart').value), ge = Number(document.getElementById('growthEnd').value);
+            const ms = Number(document.getElementById('marginStart').value), me = Number(document.getElementById('marginEnd').value);
+            const step = Number(document.getElementById('stepSize').value);
+
+            // 안전한 단계 생성
+            for (let v = gs; v <= ge + 0.0001; v += step) gSteps.push(Number(v.toFixed(1)));
+            for (let v = ms; v <= me + 0.0001; v += step) mSteps.push(Number(v.toFixed(1)));
+
+            const matrix = [], hPoints = [], lTarget = [], lDouble = [];
+            
+            gSteps.forEach(g => {
+                const row = [];
+                mSteps.forEach(m => {
+                    const val = calculateIntrinsicValue(g, m, inputs);
+                    row.push(val); 
+                    hPoints.push({ x: m, y: g, v: val });
+                });
+                matrix.push(row);
+
+                // 라인 추적 (보간법)
+                const findI = (goal) => {
+                    for (let i = 0; i < mSteps.length - 1; i++) {
+                        const v1 = row[i], v2 = row[i+1];
+                        if ((v1 <= goal && v2 >= goal) || (v1 >= goal && v2 <= goal)) {
+                            const ratio = Math.abs(v2 - v1) < 1 ? 0.5 : (goal - v1) / (v2 - v1);
+                            return mSteps[i] + ratio * (mSteps[i+1] - mSteps[i]);
+                        }
+                    } return null;
+                };
+                const tI = findI(inputs.targetPrice); if(tI !== null) lTarget.push({x: tI, y: g});
+                const dI = findI(inputs.targetPrice * 2); if(dI !== null) lDouble.push({x: dI, y: g});
+            });
+
+            renderChart(hPoints, lTarget, lDouble, inputs.targetPrice);
+            renderTable(gSteps, mSteps, matrix, inputs.targetPrice);
+        }
+
+        function renderChart(hPoints, lT, lD, tp) {
+            const ctx = document.getElementById('tempChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        { label: '현재가 정당화', data: lT, type: 'line', borderColor: '#10b981', borderWidth: 3, pointRadius: 0, fill: false, tension: 0.3, zIndex: 5 },
+                        { label: '주가 2배 지점', data: lD, type: 'line', borderColor: '#f59e0b', borderWidth: 3, borderDash: [5,5], pointRadius: 0, fill: false, tension: 0.3, zIndex: 6 },
+                        { label: '시뮬레이션', data: hPoints.map(p=>({x:p.x, y:p.y, v:p.v})), pointRadius: 4, 
+                          backgroundColor: c => {
+                              const v = c.raw?.v; if(!v) return '#eee';
+                              const r = v/tp;
+                              if(r > 2.05) return 'rgba(59, 130, 246, 0.4)';
+                              if(r > 1.05) return 'rgba(16, 185, 129, 0.2)';
+                              if(r < 0.95) return 'rgba(239, 68, 68, 0.4)';
+                              return 'rgba(16, 185, 129, 0.7)';
+                          }
+                        }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, 
+                    scales: { 
+                        x: { title: { display: true, text: '목표 영업이익률 (%)', font: {weight: 'bold'} }, grid: {color:'#f1f5f9'} }, 
+                        y: { title: { display: true, text: '초기 고성장률 (%)', font: {weight: 'bold'} }, grid: {color:'#f1f5f9'} } 
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function renderTable(gs, ms, matrix, tp) {
+            const table = document.getElementById('resultTable');
+            let html = `<thead><tr><th class="p-1.5 bg-slate-100 border text-slate-500">성장\\이익</th>`;
+            ms.forEach(m => html += `<th class="p-1.5 bg-slate-50 border text-slate-500 font-bold">${m}%</th>`);
+            html += `</tr></thead><tbody>`;
+            gs.forEach((g, i) => {
+                html += `<tr><td class="p-1.5 bg-slate-50 font-bold border text-slate-700">${g}%</td>`;
+                matrix[i].forEach(v => {
+                    let style = 'border p-1.5 transition-colors';
+                    const dT = Math.abs(v-tp)/tp;
+                    const dD = Math.abs(v-tp*2)/(tp*2);
+                    if (dT < 0.05) style += ' bg-emerald-50 text-emerald-700 font-bold';
+                    else if (dD < 0.05) style += ' bg-amber-50 text-amber-700 font-bold';
+                    else if (v > tp*2) style += ' text-blue-500';
+                    else if (v < tp) style += ' text-red-400';
+                    html += `<td class="${style}">${Math.round(v).toLocaleString()}</td>`;
+                });
+                html += `</tr>`;
+            });
+            table.innerHTML = html + `</tbody>`;
+        }
+
+        async function saveAsPng() {
+            const area = document.getElementById('capture-area');
+            const canvas = await html2canvas(area, { scale: 2 });
+            const link = document.createElement('a');
+            link.download = `StockAnalysis_${document.getElementById('companyName').value || 'Result'}.png`;
+            link.href = canvas.toDataURL(); link.click();
+        }
+
+        window.onload = () => { initIndustry(); updateMargin(); toggleModel(); toggleReinv(); runAnalysis(); };
+    </script>
+</body>
+</html>
